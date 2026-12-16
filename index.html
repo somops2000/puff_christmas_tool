@@ -155,6 +155,7 @@
     <div class="check" id="checkOut">Paste the two lists, then tap <b>Check lists</b>.</div>
 
     <label class="chk"><input type="checkbox" id="doRec" checked> Record video (Chrome on a computer)</label>
+    <label class="chk"><input type="checkbox" id="doSnd" checked> Sound effects &amp; music (recorded into the video)</label>
     <div class="btns">
       <button class="btn" id="bStart" type="button">▶ Start draw</button>
       <button class="btn ghost" id="bReset" type="button">Reset stage</button>
@@ -407,6 +408,7 @@ function fillReel(pool, winner, rand = Math.random) {
 async function spinTo(pool, winner) {
   const N = fillReel(pool, winner);
   $("reelBox").classList.remove("hit");
+  SFX.reel(N - 3);
   await sleep(60);
   const reel = $("reel");
   reel.style.transition = "transform 2.9s cubic-bezier(.12,.72,.18,1)";
@@ -415,6 +417,101 @@ async function spinTo(pool, winner) {
   $("reelBox").classList.add("hit");
 }
 
+
+// ---------- sound (Web Audio, all generated here: no files, no copyright) ----------
+const SFX = (() => {
+  let ctx = null, master = null, musicBus = null, dest = null, musicTimer = null, musicStop = 0;
+  const on = () => $("doSnd").checked;
+  function init() {
+    if (!on()) return;
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain(); master.gain.value = 0.9;
+      const comp = ctx.createDynamicsCompressor(); master.connect(comp);
+      comp.connect(ctx.destination);
+      dest = ctx.createMediaStreamDestination(); comp.connect(dest);
+      musicBus = ctx.createGain(); musicBus.gain.value = 0.7; musicBus.connect(master);
+    }
+    if (ctx.state === "suspended") ctx.resume();
+  }
+  const ok = () => ctx && on();
+  function tone(f, t, dur, { type = "sine", vol = 0.3, bus = master, attack = 0.005 } = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.05);
+  }
+  let noiseBuf = null;
+  function noise(t, dur, { vol = 0.1, hp = 5000, bus = master } = {}) {
+    if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noiseBuf; f.type = "highpass"; f.frequency.value = hp;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(f); f.connect(g); g.connect(bus); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.02);
+  }
+  function bell(f, t, vol = 0.25, dur = 1.4) {
+    tone(f, t, dur, { vol }); tone(f * 2.01, t, dur * 0.6, { vol: vol * 0.35 }); tone(f * 3.02, t, dur * 0.35, { vol: vol * 0.15 });
+  }
+  // reel ticks follow the reel's easing curve cubic-bezier(.12,.72,.18,1) over 2.9 s
+  function reel(rows, total = 2.9) {
+    if (!ok()) return;
+    const P = [0, 0.12, 0.18, 1], Q = [0, 0.72, 1, 1], pts = [];
+    const bz = (a, u) => 3 * a[1] * u * (1 - u) ** 2 + 3 * a[2] * u * u * (1 - u) + a[3] * u ** 3;
+    for (let i = 0; i <= 600; i++) { const u = i / 600; pts.push([bz(P, u), bz(Q, u)]); }
+    const t0 = ctx.currentTime + 0.06; let last = -1, k = 1;
+    for (const [x, y] of pts) {
+      while (k <= rows && y >= k / rows) {
+        const t = t0 + x * total;
+        if (t - last > 0.035) { tone(1900 - Math.min(700, k * 4), t, 0.03, { type: "triangle", vol: 0.12 }); last = t; }
+        k++;
+      }
+    }
+  }
+  function ding() {
+    if (!ok()) return; const t = ctx.currentTime;
+    bell(1046.5, t, 0.28); bell(1568, t + 0.09, 0.22); bell(2093, t + 0.18, 0.18);
+    noise(t + 0.05, 0.6, { vol: 0.05, hp: 7000 });
+  }
+  function fanfare() {
+    if (!ok()) return; const t = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => bell(f, t + i * 0.09, 0.2, 1.8));
+    [523.25, 659.25, 783.99].forEach(f => tone(f, t + 0.6, 1.6, { type: "triangle", vol: 0.1, attack: 0.03 }));
+    for (let i = 0; i < 14; i++) noise(t + i * 0.07, 0.25, { vol: 0.045, hp: 6500 });
+  }
+  function beep(go) { if (!ok()) return; const t = ctx.currentTime; go ? bell(1318.5, t, 0.3, 0.9) : tone(784, t, 0.25, { type: "triangle", vol: 0.25 }); }
+  // background music: "Jingle Bells" (James Lord Pierpont, 1857, public domain), arranged here
+  const N = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99 };
+  const MEL = [["E5",1],["E5",1],["E5",2],["E5",1],["E5",1],["E5",2],["E5",1],["G5",1],["C5",1.5],["D5",.5],["E5",4],
+               ["F5",1],["F5",1],["F5",1.5],["F5",.5],["F5",1],["E5",1],["E5",1],["E5",.5],["E5",.5],["E5",1],["D5",1],["D5",1],["E5",1],["D5",2],["G5",2],
+               ["E5",1],["E5",1],["E5",2],["E5",1],["E5",1],["E5",2],["E5",1],["G5",1],["C5",1.5],["D5",.5],["E5",4],
+               ["F5",1],["F5",1],["F5",1.5],["F5",.5],["F5",1],["E5",1],["E5",1],["E5",.5],["E5",.5],["G5",1],["G5",1],["F5",1],["D5",1],["C5",4]];
+  const BASS = ["C4","C4","C4","C4","F4","C4","D4","G4","C4","C4","C4","C4","F4","C4","G4","C4"];
+  const Q = 0.42; // seconds per beat (~143 bpm)
+  function scheduleLoop(t0) {
+    let t = t0;
+    for (const [n, b] of MEL) { tone(N[n], t, Math.max(0.18, b * Q * 0.9), { type: "triangle", vol: 0.22, bus: musicBus, attack: 0.01 }); tone(N[n] * 2, t, 0.25, { vol: 0.04, bus: musicBus }); t += b * Q; }
+    BASS.forEach((n, i) => { const bt = t0 + i * 4 * Q; tone(N[n] / 2, bt, Q * 1.6, { vol: 0.18, bus: musicBus }); tone(N[n] / 2, bt + 2 * Q, Q * 1.6, { vol: 0.14, bus: musicBus }); });
+    for (let i = 0; i < 16 * 8; i++) noise(t0 + i * Q / 2, 0.07, { vol: i % 2 ? 0.025 : 0.045, hp: 7500, bus: musicBus });
+    return t0 + 64 * Q;
+  }
+  function musicStart() {
+    if (!ok()) return;
+    musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.setValueAtTime(0.7, ctx.currentTime);
+    let next = ctx.currentTime + 0.1; musicStop = 0;
+    const pump = () => { if (musicStop) return; if (next - ctx.currentTime < 4) next = scheduleLoop(next); musicTimer = setTimeout(pump, 1000); };
+    pump();
+  }
+  function musicDuck(v) { if (ok()) musicBus.gain.setTargetAtTime(v, ctx.currentTime, 0.15); }
+  function musicEnd(fade = 2.5) {
+    if (!ctx) return; musicStop = 1; clearTimeout(musicTimer);
+    musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, fade / 4);
+    // restore the bus for the next draw (already-scheduled notes stay silent)
+    setTimeout(() => { musicBus.disconnect(); musicBus = ctx.createGain(); musicBus.gain.value = 0.7; musicBus.connect(master); }, fade * 1000 + 300);
+  }
+  const audioTrack = () => (ok() && dest) ? dest.stream.getAudioTracks()[0] : null;
+  return { init, reel, ding, fanfare, beep, musicStart, musicDuck, musicEnd, audioTrack };
+})();
 // ---------- recording ----------
 let rec = null, stream = null, chunks = [], recMime = "", lastVideo = null;
 async function startRecording() {
@@ -422,8 +519,11 @@ async function startRecording() {
   stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false, preferCurrentTab: true, selfBrowserSurface: "include" });
   const [track] = stream.getVideoTracks();
   try { if (window.CropTarget && track.cropTo) await track.cropTo(await CropTarget.fromElement($("stage"))); } catch (e) { console.warn("crop not available", e); }
-  recMime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
-  rec = new MediaRecorder(stream, recMime ? { mimeType: recMime, videoBitsPerSecond: 5000000 } : undefined);
+  const aT = SFX.audioTrack();
+  const recStream = aT ? new MediaStream([track, aT]) : new MediaStream([track]);
+  recMime = (aT ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus"] : []).concat(["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"])
+    .find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+  rec = new MediaRecorder(recStream, recMime ? { mimeType: recMime, videoBitsPerSecond: 1500000, audioBitsPerSecond: 96000 } : undefined);
   chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data); rec.start(250);
   $("recdot").classList.add("on");
 }
@@ -436,6 +536,8 @@ function stopRecording(fileBase) {
       const blob = new Blob(chunks, { type: recMime || "video/webm" });
       const url = URL.createObjectURL(blob), name = fileBase + "." + ext;
       lastVideo = { url, name };
+      const mb = blob.size / 1048576;
+      if (mb > 24) alert(`The video is ${mb.toFixed(1)} MB. GitHub only accepts files under 25 MB. Tell the Ops team so the bitrate can be lowered.`);
       const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       const v = $("bVid"); v.href = url; v.download = name; v.style.display = "inline-block";
       rec = null; res({ name, ext });
@@ -448,15 +550,18 @@ function stopRecording(fileBase) {
 let running = false, result = null, data = null;
 $("bStart").onclick = async () => {
   if (running) return;
+  SFX.init();
   data = readAll(); $("checkOut").innerHTML = checkText(data);
   if (!data.date || (!data.W.list.length && !data.L.list.length) || data.W.bad.length || data.L.bad.length) return;
   result = await computeDraw(data);
   running = true; $("bStart").disabled = true; $("out").classList.remove("show"); document.body.classList.add("drawing");
   const recOn = $("doRec").checked;
-  try { if (recOn) await startRecording(); }
+  resetStage();
+  try { if (recOn) { await startRecording(); await new Promise(r => setTimeout(r, 600)); } }
   catch (e) { running = false; $("bStart").disabled = false; document.body.classList.remove("drawing"); if (e.name !== "NotAllowedError") alert(e.message); return; }
   try { await runShow(); }
   finally {
+    SFX.musicEnd(0.4);
     if (recOn) { const v = await stopRecording(data.date); if (v) $("vidName").textContent = `videos/${data.date}.${v.ext}`; }
     document.body.classList.remove("drawing"); showOutputs(); running = false; $("bStart").disabled = false;
   }
@@ -482,11 +587,15 @@ async function runShow() {
   overlay(`<img class="t" src="${IMG.title}" alt=""><div class="big">Daily Lucky Draw</div><div class="mid">Orders of ${esc(day)}</div>
     <div class="pill">👋 Welcome Puff · ${d.W.list.length} customers</div><div class="pill">🍀 Lucky Puff · ${r.lPool.length} customers · ${sumL} chances</div>
     <div class="mid" style="font-size:14px;margin-top:16px">Draw code ${esc(r.code)} · List ID ${esc(r.listId)}</div>`);
+  SFX.musicStart();
   say("Hi, I'm Puffy! Let's find today's winners 🎁");
   await sleep(3200);
   quiet();
-  for (const n of [3, 2, 1]) { overlay(`<div class="num">${n}</div><div class="mid">Let's draw! 🎄</div>`); await sleep(800); }
+  SFX.musicDuck(0.3);
+  for (const n of [3, 2, 1]) { overlay(`<div class="num">${n}</div><div class="mid">Let's draw! 🎄</div>`); SFX.beep(false); await sleep(800); }
+  SFX.beep(true);
   hideOverlay();
+  SFX.musicDuck(0.5);
 
   const tiers = [];
   if (d.W.list.length) tiers.push({ kind: "welcome", pool: d.W.list, winners: r.wWin });
@@ -503,7 +612,7 @@ async function runShow() {
       const m = mask(t.winners[i].name);
       $("sStatus").textContent = `🎉 ${m}`;
       const slot = $("wins").children[i]; slot.className = "w"; slot.innerHTML = `<i>${i + 1}</i><span>${esc(m)}</span>`;
-      confetti(40); cheer();
+      confetti(40); cheer(); SFX.ding();
       await sleep(1500);
     }
     await sleep(900);
@@ -516,7 +625,10 @@ async function runShow() {
     ${r.lWin.length ? `<h3><img src="${IMG.lucky}" alt="">Lucky Puff</h3>${list(r.lWin)}` : ""}</div>
     <div class="mid" style="font-size:13.5px;margin-top:16px">Draw code ${esc(r.code)} · List ID ${esc(r.listId)}<br>Puff will send the Points to the winners. Merry Christmas! 🎄</div>`);
   confetti(90); cheer(); say("Merry Christmas from Puff! 🎄");
-  await sleep(5000);
+  SFX.musicDuck(0.7); SFX.fanfare();
+  await sleep(3000);
+  SFX.musicEnd(2);
+  await sleep(2000);
 }
 
 // ---------- outputs ----------
