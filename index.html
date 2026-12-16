@@ -130,7 +130,7 @@
   <!-- ============ CONTROL PANEL (not in the video) ============ -->
   <div class="panel">
     <h1>🍀 Puff Lucky Draw – Draw Tool</h1>
-    <p class="sub">Internal tool. Only the stage on the right is recorded.</p>
+    <p class="sub">Internal tool. Only the stage on the right is recorded. <span style="opacity:.6">· Version 16 Dec, 11:15</span></p>
 
     <div class="row2">
       <div><label>Orders of <small>(Nigeria date)</small></label><input type="date" id="date"></div>
@@ -165,7 +165,7 @@
     <div class="out" id="out">
       <label>📋 Winners for the landing page <small>– paste into the "Lucky Draw Winners" tab</small></label>
       <textarea id="outJs" readonly></textarea>
-      <p class="hint">Copy, then in the sheet click cell <b>A</b> of the first empty row in the <b>Lucky Draw Winners</b> tab and paste. The landing page updates by itself.</p>
+      <p class="hint">Copy, then in the sheet click cell <b>A</b> of the first empty row in the <b>Lucky Draw Winners</b> tab and paste. The landing page updates by itself and shows the names starred.</p>
       <div class="btns"><button class="btn teal" id="bCopy" type="button">Copy rows</button>
         <button class="btn ghost" id="bCsv" type="button">Download winners (full usernames)</button>
         <a class="btn ghost" id="bVid" style="display:none;text-decoration:none">Download video again</a></div>
@@ -634,8 +634,8 @@ async function runShow() {
 // ---------- outputs ----------
 function showOutputs() {
   const d = data, r = result, rows = [];
-  r.lWin.forEach((w, i) => rows.push([d.date, "Lucky Puff", i + 1, mask(w.name), r.code, d.L.list.length]));
-  r.wWin.forEach((w, i) => rows.push([d.date, "Welcome Puff", i + 1, mask(w.name), r.code, d.W.list.length]));
+  r.lWin.forEach((w, i) => rows.push([d.date, "Lucky Puff", i + 1, w.name, r.code, d.L.list.length]));
+  r.wWin.forEach((w, i) => rows.push([d.date, "Welcome Puff", i + 1, w.name, r.code, d.W.list.length]));
   $("outJs").value = rows.map(x => x.join("\t")).join("\n");
   $("out").classList.add("show");
 }
