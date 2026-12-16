@@ -168,7 +168,7 @@
       <div class="btns"><button class="btn teal" id="bCopy" type="button">Copy rows</button>
         <button class="btn ghost" id="bCsv" type="button">Download winners (full usernames)</button>
         <a class="btn ghost" id="bVid" style="display:none;text-decoration:none">Download video again</a></div>
-      <p class="hint">Upload the video to the repo as <b id="vidName">videos/2026-12-17.mp4</b>. The full-username file is for paying out Points only. Don't post it publicly.</p>
+      <p class="hint">Upload the video to the repo as <b id="vidName">videos/2026-12-17.webm</b>. The full-username file is for paying out Points only. Don't post it publicly.</p>
     </div>
   </div>
 
@@ -422,7 +422,7 @@ async function startRecording() {
   stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false, preferCurrentTab: true, selfBrowserSurface: "include" });
   const [track] = stream.getVideoTracks();
   try { if (window.CropTarget && track.cropTo) await track.cropTo(await CropTarget.fromElement($("stage"))); } catch (e) { console.warn("crop not available", e); }
-  recMime = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+  recMime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
   rec = new MediaRecorder(stream, recMime ? { mimeType: recMime, videoBitsPerSecond: 5000000 } : undefined);
   chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data); rec.start(250);
   $("recdot").classList.add("on");
@@ -457,7 +457,7 @@ $("bStart").onclick = async () => {
   catch (e) { running = false; $("bStart").disabled = false; document.body.classList.remove("drawing"); if (e.name !== "NotAllowedError") alert(e.message); return; }
   try { await runShow(); }
   finally {
-    if (recOn) { const v = await stopRecording(data.date); if (v) $("vidName").textContent = `videos/${data.date}.${v.ext}` + (v.ext === "webm" ? " (convert to .mp4 before uploading)" : ""); }
+    if (recOn) { const v = await stopRecording(data.date); if (v) $("vidName").textContent = `videos/${data.date}.${v.ext}`; }
     document.body.classList.remove("drawing"); showOutputs(); running = false; $("bStart").disabled = false;
   }
 };
